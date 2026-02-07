@@ -94,7 +94,7 @@
         <v-card-title>{{ editing ? 'Edit' : 'Add' }} Expense</v-card-title>
         <v-card-text>
           <v-text-field v-model="form.date" label="Date" type="date" />
-          <v-autocomplete
+          <v-combobox
             v-model="form.vendor"
             :items="vendorSuggestions"
             label="Vendor"
