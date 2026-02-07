@@ -4,6 +4,7 @@
       <h2 class="text-h5 mr-4">Expenses</h2>
       <MonthPicker v-model="filters.month" />
       <v-spacer />
+      <v-btn variant="outlined" prepend-icon="mdi-file-upload" class="mr-2" to="/import">Import</v-btn>
       <v-btn color="primary" prepend-icon="mdi-plus" @click="openForm()">Add Expense</v-btn>
     </div>
 

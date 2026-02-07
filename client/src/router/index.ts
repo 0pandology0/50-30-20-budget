@@ -14,6 +14,12 @@ const routes = [
     meta: { title: 'Expenses', icon: 'mdi-receipt-text' },
   },
   {
+    path: '/import',
+    name: 'import',
+    component: () => import('../views/ImportView.vue'),
+    meta: { title: 'Import', icon: 'mdi-file-upload' },
+  },
+  {
     path: '/categories',
     name: 'categories',
     component: () => import('../views/CategoriesView.vue'),

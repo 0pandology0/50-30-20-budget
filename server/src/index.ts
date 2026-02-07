@@ -11,6 +11,7 @@ import { expenseRoutes } from './routes/expenses';
 import { dashboardRoutes } from './routes/dashboard';
 import { specialBudgetRoutes } from './routes/specialBudgets';
 import { monthRoutes } from './routes/months';
+import { importRoutes } from './routes/import';
 
 // Initialize database
 runMigrations();
@@ -36,6 +37,7 @@ app.use('/api/v1/expenses', expenseRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/special-budgets', specialBudgetRoutes);
 app.use('/api/v1/months', monthRoutes);
+app.use('/api/v1/import', importRoutes);
 
 app.use(errorHandler);
 
