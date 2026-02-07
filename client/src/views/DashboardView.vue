@@ -1,0 +1,268 @@
+<template>
+  <div>
+    <div class="d-flex align-center mb-4">
+      <h2 class="text-h5 mr-4">Dashboard</h2>
+      <MonthPicker v-model="currentMonth" />
+    </div>
+
+    <v-alert v-if="!data?.income" type="info" class="mb-4">
+      No income set for {{ formatMonth(currentMonth) }}.
+      <router-link to="/income">Set your income</router-link> to see your budget breakdown.
+    </v-alert>
+
+    <template v-if="data?.income">
+      <!-- Bucket Summary Cards -->
+      <v-row class="mb-4">
+        <v-col v-for="bucket in buckets" :key="bucket.key" cols="12" md="4">
+          <v-card>
+            <v-card-title class="d-flex align-center">
+              <v-icon :color="bucket.color" class="mr-2">{{ bucket.icon }}</v-icon>
+              {{ bucket.label }}
+              <v-spacer />
+              <v-chip size="small" :color="bucket.color">
+                {{ data.income.percentages[bucket.key as keyof typeof data.income.percentages] }}%
+              </v-chip>
+            </v-card-title>
+            <v-card-text>
+              <div class="d-flex justify-space-between mb-1">
+                <span>{{ formatCents(data.spending.byBucket[bucket.key] || 0) }} spent</span>
+                <span>of {{ formatCents(data.income[bucket.key as keyof typeof data.income] as number) }}</span>
+              </div>
+              <v-progress-linear
+                :model-value="bucketProgress(bucket.key)"
+                :color="bucketProgressColor(bucket.key)"
+                height="8"
+                rounded
+              />
+              <div class="text-caption mt-1">
+                {{ formatCents(bucketRemaining(bucket.key)) }} remaining
+              </div>
+            </v-card-text>
+          </v-card>
+        </v-col>
+      </v-row>
+
+      <!-- Charts -->
+      <v-row class="mb-4">
+        <v-col cols="12" md="5">
+          <v-card>
+            <v-card-title>Spending by Bucket</v-card-title>
+            <v-card-text>
+              <Doughnut v-if="donutData" :data="donutData" :options="donutOptions" />
+            </v-card-text>
+          </v-card>
+        </v-col>
+        <v-col cols="12" md="7">
+          <v-card>
+            <v-card-title>Spending by Category</v-card-title>
+            <v-card-text>
+              <Bar v-if="categoryBarData" :data="categoryBarData" :options="barOptions" />
+              <div v-else class="text-center text-grey pa-4">No expenses this month</div>
+            </v-card-text>
+          </v-card>
+        </v-col>
+      </v-row>
+
+      <v-row class="mb-4">
+        <v-col cols="12" md="7">
+          <v-card>
+            <v-card-title>Daily Spending Timeline</v-card-title>
+            <v-card-text>
+              <Line v-if="timelineData" :data="timelineData" :options="lineOptions" />
+              <div v-else class="text-center text-grey pa-4">No expenses this month</div>
+            </v-card-text>
+          </v-card>
+        </v-col>
+        <v-col cols="12" md="5">
+          <v-card>
+            <v-card-title>Purchase Methods</v-card-title>
+            <v-card-text>
+              <v-list density="compact">
+                <v-list-item v-for="pm in data.spending.byPurchaseMethod" :key="pm.id">
+                  <template #prepend>
+                    <v-icon size="small" class="mr-2">
+                      {{ pm.type === 'credit_card' ? 'mdi-credit-card' : pm.type === 'cash' ? 'mdi-cash' : 'mdi-bank' }}
+                    </v-icon>
+                  </template>
+                  <v-list-item-title>{{ pm.name }}</v-list-item-title>
+                  <template #append>
+                    <span class="font-weight-bold">{{ formatCents(pm.spent_cents) }}</span>
+                  </template>
+                </v-list-item>
+              </v-list>
+            </v-card-text>
+          </v-card>
+        </v-col>
+      </v-row>
+
+      <!-- Recent Expenses -->
+      <v-card>
+        <v-card-title class="d-flex align-center">
+          Recent Expenses
+          <v-spacer />
+          <v-btn variant="text" to="/expenses" size="small">View All</v-btn>
+        </v-card-title>
+        <v-table density="compact">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Vendor</th>
+              <th>Category</th>
+              <th>Method</th>
+              <th class="text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="exp in data.recentExpenses" :key="exp.id">
+              <td>{{ exp.date }}</td>
+              <td>{{ exp.vendor }}</td>
+              <td>
+                <v-chip size="x-small" :color="bucketColor(exp.category_bucket)">
+                  {{ exp.category_name }}
+                </v-chip>
+              </td>
+              <td>{{ exp.purchase_method_name }}</td>
+              <td class="text-right">{{ formatCents(exp.amount_cents) }}</td>
+            </tr>
+          </tbody>
+        </v-table>
+      </v-card>
+    </template>
+
+    <v-overlay v-model="loading" contained class="align-center justify-center">
+      <v-progress-circular indeterminate size="64" />
+    </v-overlay>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, watch, onMounted } from 'vue';
+import { Doughnut, Bar, Line } from 'vue-chartjs';
+import {
+  Chart as ChartJS, ArcElement, Tooltip, Legend, CategoryScale,
+  LinearScale, BarElement, PointElement, LineElement, Filler,
+} from 'chart.js';
+import MonthPicker from '../components/MonthPicker.vue';
+import { dashboardApi, type DashboardData } from '../api/dashboard';
+import { useMonth } from '../composables/useMonth';
+import { useCurrency } from '../composables/useCurrency';
+
+ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, PointElement, LineElement, Filler);
+
+const { currentMonth, formatMonth } = useMonth();
+const { formatCents } = useCurrency();
+
+const data = ref<DashboardData | null>(null);
+const loading = ref(false);
+
+const buckets = [
+  { key: 'needs', label: 'Needs', color: 'needs', icon: 'mdi-home' },
+  { key: 'wants', label: 'Wants', color: 'wants', icon: 'mdi-heart' },
+  { key: 'savings', label: 'Savings', color: 'savings', icon: 'mdi-piggy-bank' },
+];
+
+const bucketColor = (bucket: string) => {
+  const map: Record<string, string> = { needs: 'needs', wants: 'wants', savings: 'savings' };
+  return map[bucket] || 'grey';
+};
+
+const bucketProgress = (key: string) => {
+  if (!data.value?.income) return 0;
+  const budget = data.value.income[key as keyof typeof data.value.income] as number;
+  const spent = data.value.spending.byBucket[key] || 0;
+  return budget > 0 ? Math.min(100, (spent / budget) * 100) : 0;
+};
+
+const bucketProgressColor = (key: string) => {
+  const pct = bucketProgress(key);
+  if (pct > 100) return 'error';
+  if (pct > 85) return 'warning';
+  return bucketColor(key);
+};
+
+const bucketRemaining = (key: string) => {
+  if (!data.value?.income) return 0;
+  const budget = data.value.income[key as keyof typeof data.value.income] as number;
+  const spent = data.value.spending.byBucket[key] || 0;
+  return budget - spent;
+};
+
+const donutData = computed(() => {
+  if (!data.value?.spending) return null;
+  const s = data.value.spending.byBucket;
+  return {
+    labels: ['Needs', 'Wants', 'Savings'],
+    datasets: [{
+      data: [s.needs || 0, s.wants || 0, s.savings || 0],
+      backgroundColor: ['#EF5350', '#FFA726', '#66BB6A'],
+    }],
+  };
+});
+
+const donutOptions = { responsive: true, plugins: { legend: { position: 'bottom' as const } } };
+
+const categoryBarData = computed(() => {
+  if (!data.value?.spending?.byCategory?.length) return null;
+  const cats = data.value.spending.byCategory;
+  const colorMap: Record<string, string> = { needs: '#EF5350', wants: '#FFA726', savings: '#66BB6A' };
+  return {
+    labels: cats.map((c) => c.name),
+    datasets: [{
+      label: 'Spent',
+      data: cats.map((c) => c.spent_cents / 100),
+      backgroundColor: cats.map((c) => colorMap[c.bucket] || '#90A4AE'),
+    }],
+  };
+});
+
+const barOptions = {
+  responsive: true,
+  plugins: { legend: { display: false } },
+  scales: { y: { beginAtZero: true, ticks: { callback: (v: any) => '$' + v } } },
+};
+
+const timelineData = computed(() => {
+  if (!data.value?.spending?.timeline?.length) return null;
+  const t = data.value.spending.timeline;
+  let cumulative = 0;
+  const cumValues = t.map((d) => { cumulative += d.spent_cents / 100; return cumulative; });
+  return {
+    labels: t.map((d) => d.date.substring(5)),
+    datasets: [
+      {
+        label: 'Daily',
+        data: t.map((d) => d.spent_cents / 100),
+        borderColor: '#42A5F5',
+        backgroundColor: 'rgba(66,165,245,0.1)',
+        fill: true,
+      },
+      {
+        label: 'Cumulative',
+        data: cumValues,
+        borderColor: '#AB47BC',
+        borderDash: [5, 5],
+        fill: false,
+      },
+    ],
+  };
+});
+
+const lineOptions = {
+  responsive: true,
+  scales: { y: { beginAtZero: true, ticks: { callback: (v: any) => '$' + v } } },
+};
+
+async function fetchData() {
+  loading.value = true;
+  try {
+    data.value = await dashboardApi.getMonthly(currentMonth.value);
+  } catch {
+    data.value = null;
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch(currentMonth, fetchData);
+onMounted(fetchData);
+</script>
