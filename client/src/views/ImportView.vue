@@ -25,7 +25,7 @@
         <v-btn
           color="primary"
           :loading="uploading"
-          :disabled="!selectedFile?.length"
+          :disabled="!selectedFile"
           @click="uploadFile"
           prepend-icon="mdi-upload"
         >
@@ -210,7 +210,7 @@ const { showSnackbar } = useSnackbar();
 const categoryStore = useCategoryStore();
 const methodStore = usePurchaseMethodStore();
 
-const selectedFile = ref<File[]>([]);
+const selectedFile = ref<File | null>(null);
 const fileError = ref('');
 const uploading = ref(false);
 const importing = ref(false);
@@ -253,12 +253,11 @@ function applyDefaults() {
 }
 
 async function uploadFile() {
-  if (!selectedFile.value?.length) return;
+  if (!selectedFile.value) return;
   fileError.value = '';
   uploading.value = true;
   try {
-    const file = selectedFile.value[0] as File;
-    const result = await importApi.parse(file);
+    const result = await importApi.parse(selectedFile.value);
     transactions.value = result.transactions.map(txn => ({
       ...txn,
       selected: !txn.is_likely_duplicate,
@@ -300,7 +299,7 @@ async function commitImport() {
 
 function reset() {
   transactions.value = [];
-  selectedFile.value = [];
+  selectedFile.value = null;
   fileError.value = '';
 }
 
