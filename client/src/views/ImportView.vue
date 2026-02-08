@@ -22,6 +22,28 @@
           style="max-width: 400px"
           :error-messages="fileError"
         />
+        <v-row dense class="mx-auto mb-4" style="max-width: 500px">
+          <v-col cols="12" sm="6">
+            <v-select
+              v-model="defaultMethodId"
+              :items="methodItems"
+              label="Purchase Method"
+              density="compact"
+              clearable
+              hide-details
+            />
+          </v-col>
+          <v-col cols="12" sm="6">
+            <v-select
+              v-model="defaultCategoryId"
+              :items="categoryItems"
+              label="Category"
+              density="compact"
+              clearable
+              hide-details
+            />
+          </v-col>
+        </v-row>
         <v-btn
           color="primary"
           :loading="uploading"
@@ -261,8 +283,8 @@ async function uploadFile() {
     transactions.value = result.transactions.map(txn => ({
       ...txn,
       selected: !txn.is_likely_duplicate,
-      category_id: null,
-      purchase_method_id: null,
+      category_id: defaultCategoryId.value,
+      purchase_method_id: defaultMethodId.value,
     }));
   } catch (err: any) {
     const message = err.response?.data?.error || 'Failed to parse file';
