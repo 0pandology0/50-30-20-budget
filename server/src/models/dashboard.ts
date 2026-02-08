@@ -74,6 +74,50 @@ export function getMonthlyDashboard(userId: number, month: string) {
   };
 }
 
+export function getPurchaseMethodTrends(userId: number, months: number = 6) {
+  const cutoff = db.prepare(`
+    SELECT date(substr(?, 1, 7) || '-01', '-' || ? || ' months') as cutoff
+  `).get(new Date().toISOString().slice(0, 10), months) as { cutoff: string };
+
+  return db.prepare(`
+    SELECT substr(e.date, 1, 7) as month,
+      pm.id as purchase_method_id, pm.name as purchase_method_name,
+      SUM(e.amount_cents) as spent_cents
+    FROM expenses e
+    JOIN purchase_methods pm ON pm.id = e.purchase_method_id
+    WHERE e.user_id = ? AND e.date >= ?
+    GROUP BY substr(e.date, 1, 7), pm.id
+    ORDER BY month, pm.name
+  `).all(userId, cutoff.cutoff) as {
+    month: string;
+    purchase_method_id: number;
+    purchase_method_name: string;
+    spent_cents: number;
+  }[];
+}
+
+export function getPurchaseMethodBucketHeatmap(userId: number, months: number = 6) {
+  const cutoff = db.prepare(`
+    SELECT date(substr(?, 1, 7) || '-01', '-' || ? || ' months') as cutoff
+  `).get(new Date().toISOString().slice(0, 10), months) as { cutoff: string };
+
+  return db.prepare(`
+    SELECT pm.id as purchase_method_id, pm.name as purchase_method_name,
+      c.bucket, SUM(e.amount_cents) as spent_cents
+    FROM expenses e
+    JOIN purchase_methods pm ON pm.id = e.purchase_method_id
+    JOIN categories c ON c.id = e.category_id
+    WHERE e.user_id = ? AND e.date >= ? AND e.special_budget_id IS NULL
+    GROUP BY pm.id, c.bucket
+    ORDER BY pm.name, c.bucket
+  `).all(userId, cutoff.cutoff) as {
+    purchase_method_id: number;
+    purchase_method_name: string;
+    bucket: string;
+    spent_cents: number;
+  }[];
+}
+
 export function getMultiMonthTrends(userId: number, months: number = 6) {
   return db.prepare(`
     SELECT substr(e.date, 1, 7) as month, c.bucket,

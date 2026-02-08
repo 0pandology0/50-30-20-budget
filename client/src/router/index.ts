@@ -8,6 +8,12 @@ const routes = [
     meta: { title: 'Dashboard', icon: 'mdi-view-dashboard' },
   },
   {
+    path: '/insights',
+    name: 'insights',
+    component: () => import('../views/InsightsView.vue'),
+    meta: { title: 'Insights', icon: 'mdi-lightbulb-outline' },
+  },
+  {
     path: '/expenses',
     name: 'expenses',
     component: () => import('../views/ExpensesView.vue'),

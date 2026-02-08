@@ -42,6 +42,38 @@
         </v-col>
       </v-row>
 
+      <!-- Spending Velocity -->
+      <v-card class="mb-4">
+        <v-card-title class="d-flex align-center">
+          <v-icon class="mr-2">mdi-speedometer</v-icon>
+          Spending Velocity
+        </v-card-title>
+        <v-card-text>
+          <v-row>
+            <v-col v-for="bucket in buckets" :key="'pace-' + bucket.key" cols="12" md="4">
+              <div class="d-flex align-center mb-1">
+                <v-icon :color="paceStatus(bucket.key).color" size="small" class="mr-1">
+                  {{ paceStatus(bucket.key).icon }}
+                </v-icon>
+                <span class="font-weight-medium">{{ bucket.label }}</span>
+                <v-spacer />
+                <v-chip size="x-small" :color="paceStatus(bucket.key).color" variant="tonal">
+                  {{ paceStatus(bucket.key).label }}
+                </v-chip>
+              </div>
+              <div class="text-body-2">
+                {{ formatCents(data!.spending.byBucket[bucket.key] || 0) }} spent
+                <span class="text-grey">&rarr;</span>
+                {{ formatCents(projectedTotal(bucket.key)) }} projected
+              </div>
+              <div class="text-caption text-grey">
+                {{ timeProgressPct }}% of month elapsed, {{ spendProgressPct(bucket.key) }}% of budget spent
+              </div>
+            </v-col>
+          </v-row>
+        </v-card-text>
+      </v-card>
+
       <!-- Charts -->
       <v-row class="mb-4">
         <v-col cols="12" md="5">
@@ -178,6 +210,47 @@ const bucketProgressColor = (key: string) => {
   if (pct > 100) return 'error';
   if (pct > 85) return 'warning';
   return bucketColor(key);
+};
+
+const daysInMonth = computed(() => {
+  const [y, m] = currentMonth.value.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+});
+
+const daysElapsed = computed(() => {
+  const now = new Date();
+  const [y, m] = currentMonth.value.split('-').map(Number);
+  const monthStart = new Date(y, m - 1, 1);
+  const monthEnd = new Date(y, m, 0);
+  if (now < monthStart) return 0;
+  if (now > monthEnd) return daysInMonth.value;
+  return now.getDate();
+});
+
+const timeProgressPct = computed(() =>
+  daysInMonth.value > 0 ? Math.round((daysElapsed.value / daysInMonth.value) * 100) : 0
+);
+
+const spendProgressPct = (key: string) => {
+  if (!data.value?.income) return 0;
+  const budget = data.value.income[key as keyof typeof data.value.income] as number;
+  const spent = data.value.spending.byBucket[key] || 0;
+  return budget > 0 ? Math.round((spent / budget) * 100) : 0;
+};
+
+const projectedTotal = (key: string) => {
+  if (!data.value?.income || daysElapsed.value === 0) return 0;
+  const spent = data.value.spending.byBucket[key] || 0;
+  return Math.round((spent / daysElapsed.value) * daysInMonth.value);
+};
+
+const paceStatus = (key: string) => {
+  const timePct = timeProgressPct.value;
+  const spendPct = spendProgressPct(key);
+  const diff = spendPct - timePct;
+  if (diff <= 0) return { label: 'On track', color: 'success', icon: 'mdi-check-circle' };
+  if (diff <= 15) return { label: 'Watch', color: 'warning', icon: 'mdi-alert' };
+  return { label: 'Over-pacing', color: 'error', icon: 'mdi-alert-circle' };
 };
 
 const bucketRemaining = (key: string) => {

@@ -10,6 +10,18 @@ router.get('/monthly/:month', (req: Request, res: Response) => {
   res.json(data);
 });
 
+router.get('/insights/purchase-method-trends', (req: Request, res: Response) => {
+  const months = req.query.months ? parseInt(req.query.months as string) : 6;
+  const data = dashboardModel.getPurchaseMethodTrends(req.userId, months);
+  res.json(data);
+});
+
+router.get('/insights/purchase-method-buckets', (req: Request, res: Response) => {
+  const months = req.query.months ? parseInt(req.query.months as string) : 6;
+  const data = dashboardModel.getPurchaseMethodBucketHeatmap(req.userId, months);
+  res.json(data);
+});
+
 router.get('/trends', (req: Request, res: Response) => {
   const months = req.query.months ? parseInt(req.query.months as string) : 6;
   const data = dashboardModel.getMultiMonthTrends(req.userId, months);
