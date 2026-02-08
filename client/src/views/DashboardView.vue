@@ -42,35 +42,27 @@
         </v-col>
       </v-row>
 
-      <!-- Spending Velocity -->
+      <!-- Monthly Burn-Up -->
       <v-card class="mb-4">
         <v-card-title class="d-flex align-center">
-          <v-icon class="mr-2">mdi-speedometer</v-icon>
-          Spending Velocity
+          <v-icon class="mr-2">mdi-chart-line</v-icon>
+          Monthly Burn-Up
         </v-card-title>
         <v-card-text>
-          <v-row>
-            <v-col v-for="bucket in buckets" :key="'pace-' + bucket.key" cols="12" md="4">
-              <div class="d-flex align-center mb-1">
-                <v-icon :color="paceStatus(bucket.key).color" size="small" class="mr-1">
-                  {{ paceStatus(bucket.key).icon }}
-                </v-icon>
-                <span class="font-weight-medium">{{ bucket.label }}</span>
-                <v-spacer />
-                <v-chip size="x-small" :color="paceStatus(bucket.key).color" variant="tonal">
-                  {{ paceStatus(bucket.key).label }}
-                </v-chip>
-              </div>
-              <div class="text-body-2">
-                {{ formatCents(data!.spending.byBucket[bucket.key] || 0) }} spent
-                <span class="text-grey">&rarr;</span>
-                {{ formatCents(projectedTotal(bucket.key)) }} projected
-              </div>
-              <div class="text-caption text-grey">
-                {{ timeProgressPct }}% of month elapsed, {{ spendProgressPct(bucket.key) }}% of budget spent
-              </div>
-            </v-col>
-          </v-row>
+          <Line v-if="burnUpData" :data="burnUpData" :options="burnUpOptions" />
+          <div v-else class="text-center text-grey pa-4">No expenses this month</div>
+          <div class="d-flex ga-2 mt-3">
+            <v-chip
+              v-for="bucket in buckets"
+              :key="'pace-' + bucket.key"
+              size="small"
+              :color="paceStatus(bucket.key).color"
+              variant="tonal"
+              :prepend-icon="paceStatus(bucket.key).icon"
+            >
+              {{ bucket.label }}: {{ paceStatus(bucket.key).label }}
+            </v-chip>
+          </div>
         </v-card-text>
       </v-card>
 
@@ -323,6 +315,83 @@ const timelineData = computed(() => {
 const lineOptions = {
   responsive: true,
   scales: { y: { beginAtZero: true, ticks: { callback: (v: any) => '$' + v } } },
+};
+
+// --- Burn-Up Chart ---
+
+const bucketColors: Record<string, string> = { needs: '#EF5350', wants: '#FFA726', savings: '#66BB6A' };
+
+const burnUpData = computed(() => {
+  if (!data.value?.spending?.bucketTimeline?.length || !data.value?.income) return null;
+
+  const days = daysInMonth.value;
+  const dayLabels = Array.from({ length: days }, (_, i) => String(i + 1).padStart(2, '0'));
+
+  // Build cumulative actuals per bucket
+  const cumulative: Record<string, number[]> = { needs: [], wants: [], savings: [] };
+  for (const key of ['needs', 'wants', 'savings']) {
+    const running = new Array(days).fill(0);
+    for (const entry of data.value.spending.bucketTimeline) {
+      if (entry.bucket !== key) continue;
+      const dayNum = parseInt(entry.date.substring(8), 10);
+      if (dayNum >= 1 && dayNum <= days) {
+        running[dayNum - 1] += entry.spent_cents / 100;
+      }
+    }
+    // Cumulative sum
+    let sum = 0;
+    for (let i = 0; i < days; i++) {
+      sum += running[i];
+      cumulative[key].push(sum);
+    }
+  }
+
+  const datasets: any[] = [];
+  for (const bucket of ['needs', 'wants', 'savings']) {
+    const budget = data.value.income[bucket as keyof typeof data.value.income] as number;
+    const budgetDollars = budget / 100;
+    const color = bucketColors[bucket];
+    const label = bucket.charAt(0).toUpperCase() + bucket.slice(1);
+
+    // Actual cumulative - only up to daysElapsed
+    datasets.push({
+      label: `${label} Actual`,
+      data: cumulative[bucket].slice(0, daysElapsed.value),
+      borderColor: color,
+      backgroundColor: 'transparent',
+      pointRadius: 0,
+      borderWidth: 2,
+    });
+
+    // Ideal pace line
+    datasets.push({
+      label: `${label} Pace`,
+      data: dayLabels.map((_, i) => ((i + 1) / days) * budgetDollars),
+      borderColor: color,
+      backgroundColor: 'transparent',
+      borderDash: [5, 5],
+      pointRadius: 0,
+      borderWidth: 1,
+    });
+  }
+
+  return { labels: dayLabels, datasets };
+});
+
+const burnUpOptions = {
+  responsive: true,
+  plugins: {
+    legend: { position: 'bottom' as const, labels: { usePointStyle: true } },
+    tooltip: {
+      callbacks: {
+        label: (ctx: any) => `${ctx.dataset.label}: $${ctx.parsed.y.toFixed(2)}`,
+      },
+    },
+  },
+  scales: {
+    x: { title: { display: true, text: 'Day of Month' } },
+    y: { beginAtZero: true, ticks: { callback: (v: any) => '$' + v } },
+  },
 };
 
 async function fetchData() {
