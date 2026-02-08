@@ -10,7 +10,14 @@ It also supports **special budgets** — dedicated savings pools you contribute 
 
 ## Features
 
-- **Monthly Dashboard** — Doughnut, bar, and line charts showing spending vs. budget by bucket, category, and over time
+- **Monthly Dashboard** — Doughnut, bar, and line charts showing spending vs. budget by bucket, category, and over time; burn-up chart comparing actual spend against ideal pace per bucket; pace status chips (on track / watch / over-pacing)
+- **Insights & Analytics** — Dedicated analytics page with configurable time windows (3 / 6 / 12 months):
+  - Spending by card over time (stacked bar)
+  - Purchase method × bucket heatmap
+  - Category breakdown by bucket with purchase method filter
+  - Top vendors with fuzzy normalization
+  - Day-of-week average spending patterns
+- **OFX/QFX Import** — Upload bank or credit card statements; server-side parsing with duplicate detection, pre-select default category and purchase method, inline editing of vendor/category/method per row, select/deselect individual transactions before committing
 - **Expense Ledger** — Full CRUD with filtering by date, category, bucket, vendor, and purchase method
 - **Income Management** — Set monthly after-tax income with historical tracking
 - **Category Management** — Create categories mapped to Needs, Wants, or Savings buckets
@@ -96,7 +103,7 @@ No environment variables or external services required.
 ├── client/
 │   ├── src/
 │   │   ├── App.vue           # Root layout with nav drawer
-│   │   ├── views/            # Page components (10 views)
+│   │   ├── views/            # Page components (12 views)
 │   │   ├── components/       # Shared components
 │   │   ├── composables/      # Reusable logic (currency, month, snackbar)
 │   │   ├── api/              # Axios API client layer
@@ -117,7 +124,8 @@ All endpoints are prefixed with `/api/v1`. The server uses POC authentication (h
 | `/api/v1/purchase-methods` | CRUD for payment methods |
 | `/api/v1/income` | Set and retrieve monthly income |
 | `/api/v1/expenses` | Create/read/filter expenses, vendor suggestions |
-| `/api/v1/dashboard` | Monthly budget breakdown and chart data |
+| `/api/v1/dashboard` | Monthly budget breakdown, chart data, and insights (purchase method trends, bucket heatmap, category breakdown, top vendors, day-of-week spending) |
+| `/api/v1/import` | Parse and bulk-import OFX/QFX bank statement files |
 | `/api/v1/special-budgets` | CRUD for special budgets with contributions |
 | `/api/v1/months` | Month status, surplus allocation, bucket overrides |
 
